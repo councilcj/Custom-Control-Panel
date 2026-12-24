@@ -69,16 +69,18 @@ fun su(cmd: String): String = try {
 const val PS = "/sys/class/power_supply/battery/"
 fun num(f: String) = su("cat $PS$f").toLongOrNull()
 
-fun read(): Map<String, String> {
+fun read(c: android.content.Context): Map<String, String> {
+  val b = c.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+  val m = android.app.ActivityManager.MemoryInfo().also { c.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }
   val full = num("charge_full"); val design = num("charge_full_design")
-  val mem = su("cat /proc/meminfo").lines().associate { it.substringBefore(':') to (it.filter(Char::isDigit).toLongOrNull() ?: 0) }
   val fs = StatFs(Environment.getDataDirectory().path)
   return mapOf(
-    "Level" to "${num("capacity") ?: "?"}%",
+    "Root" to if (su("id").startsWith("uid=0")) "Granted" else "Denied",
+    "Level" to "${b?.getIntExtra("level", -1) ?: "?"}%",
     "Capacity" to if (full != null && design != null && design > 0) "${full * 100 / design}% of design" else "?",
-    "Cycles" to "${num("cycle_count") ?: "?"}",
-    "Temperature" to (num("temp")?.let { "${it / 10.0} °C" } ?: "?"),
-    "RAM free" to "%.1f of %.1f GB".format((mem["MemAvailable"] ?: 0) / 1048576.0, (mem["MemTotal"] ?: 0) / 1048576.0),
+    "Cycles" to "${b?.getIntExtra("android.os.extra.CYCLE_COUNT", -1)?.takeIf { it >= 0 } ?: num("cycle_count") ?: "?"}",
+    "Temperature" to (b?.getIntExtra("temperature", -1)?.takeIf { it >= 0 }?.let { "${it / 10.0} °C" } ?: "?"),
+    "RAM free" to "%.1f of %.1f GB".format(m.availMem / 1073741824.0, m.totalMem / 1073741824.0),
     "Storage free" to "${fs.availableBytes / 1_000_000_000} of ${fs.totalBytes / 1_000_000_000} GB",
     "CPU governor" to su("cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor"),
     "CPU max (kHz)" to su("cat /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq").replace("\n", " / "),
@@ -88,7 +90,9 @@ fun read(): Map<String, String> {
 @Composable fun Main() {
   var tab by remember { mutableIntStateOf(0) }
   var data by remember { mutableStateOf<Map<String, String>?>(null) }
-  LaunchedEffect(Unit) { while (true) { data = withContext(Dispatchers.IO) { read() }; delay(5000) } }
+  val c = LocalContext.current
+  var retry by remember { mutableIntStateOf(0) }
+  LaunchedEffect(retry) { while (true) { data = withContext(Dispatchers.IO) { read(c) }; delay(5000) } }
   Scaffold(bottomBar = {
     NavigationBar { listOf("Home", "Health").forEachIndexed { n, s ->
       NavigationBarItem(tab == n, { tab = n }, icon = { Text(if (n == 0) "⌂" else "♥") }, label = { Text(s) }) } }
@@ -97,6 +101,13 @@ fun read(): Map<String, String> {
       Text(if (tab == 0) "Cheetah" else "Health", style = MaterialTheme.typography.displayMedium)
       val d = data
       if (d == null) LoadingIndicator() else {
+        if (d["Root"] == "Denied") Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Root denied", style = MaterialTheme.typography.headlineSmall)
+            Text("Open Magisk, go to Superuser, turn on Cheetah, then tap Retry.")
+            Button({ data = null; retry++ }) { Text("Retry") }
+          }
+        }
         if (tab == 1) LinearWavyProgressIndicator(progress = { (d["Level"]?.removeSuffix("%")?.toFloatOrNull() ?: 0f) / 100 }, modifier = Modifier.fillMaxWidth())
         val keys = if (tab == 0) listOf("CPU governor", "CPU max (kHz)", "Kernel", "Level") else listOf("Level", "Capacity", "Cycles", "Temperature", "RAM free", "Storage free")
         keys.forEach { k -> ElevatedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
