@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 }
 
 const val CPU = "/sys/devices/system/cpu/cpufreq/policy"
-const val GPU = "/sys/devices/platform/1c500000.mali"
+const val GPU = "/sys/devices/platform/28000000.mali"
 data class Ctl(val name: String, val path: String, val opts: List<Long>, val now: Long)
 fun freqs() = (listOf(0, 4, 6).map { Triple("CPU policy$it", "$CPU$it/scaling_max_freq", "$CPU$it/scaling_available_frequencies") } +
   Triple("GPU", "$GPU/scaling_max_freq", "$GPU/available_frequencies")).mapNotNull { (n, f, a) ->
@@ -100,32 +100,6 @@ fun preset(frac: Double) = freqs().joinToString("; ") { "echo ${it.opts[((it.opt
     Text("Theme")
     Chips(listOf("Dynamic", "AMOLED", "Lime", "Rose"), themeName) { themeName = it; p.edit().putString("theme", it).apply() }
     OutlinedButton({ replay() }, ButtonDefaults.shapes()) { Text("Replay onboarding") } }
-}
-
-@Composable fun Tune(ask: (String) -> Unit) {
-  var mode by remember { mutableStateOf("Simple") }
-  var list by remember { mutableStateOf<List<Ctl>?>(null) }
-  LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { freqs() } }
-  Chips(listOf("Simple", "Advanced"), mode) { mode = it }
-  Panel("Display") {
-    Text("Peak refresh rate")
-    Chips(listOf("60", "90", "120"), "") { ask("settings put system peak_refresh_rate $it; settings put system min_refresh_rate 60") }
-    Text("Resolution")
-    Chips(listOf("1080x2340", "1440x3120", "reset"), "") { ask("wm size $it") }
-    Text("High brightness mode (uses more power, adds heat)")
-    Chips(listOf("On", "Off"), "") { ask("echo ${if (it == "On") 1 else 0} > /sys/class/backlight/panel0-backlight/hbm_mode") } }
-  if (mode == "Advanced") list?.forEach { c -> Panel(c.name) {
-    var v by remember { mutableFloatStateOf(c.opts.indexOf(c.now).coerceAtLeast(0).toFloat()) }
-    val f = c.opts[v.toInt().coerceIn(0, c.opts.lastIndex)]
-    Text("Max ${f / 1000} MHz", style = MaterialTheme.typography.headlineMedium)
-    Slider(v, { v = it }, valueRange = 0f..c.opts.lastIndex.toFloat().coerceAtLeast(1f), steps = (c.opts.size - 2).coerceAtLeast(0))
-    Button({ ask("echo $f > ${c.path}") }, ButtonDefaults.shapes()) { Text("Apply") }
-  } }
-  if (mode == "Advanced") Panel("CPU governor") {
-    var g by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(Unit) { g = io("cat ${CPU}0/scaling_available_governors").split(" ").filter { it.isNotBlank() } }
-    Chips(g, "") { ask("for f in $CPU*/scaling_governor; do echo $it > \$f; done") } }
-  OutlinedButton({ ask("wm size reset; settings delete system peak_refresh_rate; settings delete system min_refresh_rate; " + (list ?: emptyList()).joinToString("; ") { "echo ${it.opts.last()} > ${it.path}" }) }, ButtonDefaults.shapes()) { Text("Reset to stock limits") }
 }
 
 @Composable fun Health(p: SharedPreferences) {
