@@ -15,13 +15,13 @@ import kotlinx.coroutines.*
 
 private val STATS = """
 b=/sys/class/power_supply/battery
-for f in capacity temp voltage_now current_now cycle_count charge_full charge_full_design status; do echo "$f=$(cat $b/$f)"; done
-for i in 0 1 2 3 4 5 6 7; do echo "cpu$i=$(cat /sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq)"; done
-echo "gpu=$(cat /sys/devices/platform/28000000.mali/cur_freq)"
-awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/{sub(":","",$1); print $1"="$2}' /proc/meminfo
-df -k /data | awk 'END{print "diskTotal="$2; print "diskFree="$4}'
-echo "uptime=$(uptime -p)"
-for z in /sys/class/thermal/thermal_zone*; do echo "T:$(cat $z/type)=$(cat $z/temp)"; done 2>/dev/null
+for f in capacity temp voltage_now current_now cycle_count charge_full charge_full_design status; do echo "§f=§(cat §b/§f)"; done
+for i in 0 1 2 3 4 5 6 7; do echo "cpu§i=§(cat /sys/devices/system/cpu/cpu§i/cpufreq/scaling_cur_freq)"; done
+echo "gpu=§(cat /sys/devices/platform/28000000.mali/cur_freq)"
+awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/{sub(":","",§1); print §1"="§2}' /proc/meminfo
+df -k /data | awk 'END{print "diskTotal="§2; print "diskFree="§4}'
+echo "uptime=§(uptime -p)"
+for z in /sys/class/thermal/thermal_zone*; do echo "T:§(cat §z/type)=§(cat §z/temp)"; done 2>/dev/null
 """.replace('§', '$')
 
 class Live { var now by mutableStateOf<Map<String, String>>(emptyMap()); val hist = mutableStateMapOf<String, List<Float>>()
