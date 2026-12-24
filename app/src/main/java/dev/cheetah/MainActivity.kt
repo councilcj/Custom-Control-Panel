@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
     val p = getSharedPreferences("app", MODE_PRIVATE)
     setContent {
       val c = LocalContext.current
-      MaterialExpressiveTheme(colorScheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(c) else dynamicLightColorScheme(c)) {
+      themeName = p.getString("theme", "Dynamic")!!
+      MaterialExpressiveTheme(colorScheme = scheme(c)) {
         Surface(Modifier.fillMaxSize()) {
           var seen by remember { mutableStateOf(p.getBoolean("seen", false)) }
           if (seen) App(p) { seen = false } else Onboarding { p.edit().putBoolean("seen", true).apply(); seen = true }
@@ -42,40 +43,6 @@ class MainActivity : ComponentActivity() {
   }
 }
 
-@Composable fun Onboarding(done: () -> Unit) {
-  val pages = listOf("Private build" to "THIS IS A PRIVATE DEV BUILD, DO NOT RELEASE TO THE PUBLIC",
-    "Meet Cheetah" to "One app for your Pixel 7 Pro: tune it, check its health and dig into its insides.",
-    "Simple or deep" to "Tap a preset, open Advanced sliders, or go Developer for raw values.",
-    "Catch and fix" to "Read crash traces and try fixes. Every change asks first.")
-  val s = rememberPagerState { pages.size }; val scope = rememberCoroutineScope()
-  val a by rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "")
-  val col = MaterialTheme.colorScheme
-  Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-    HorizontalPager(s, Modifier.weight(1f)) { i ->
-      val pop by animateFloatAsState(if (s.currentPage == i) 1f else .5f, spring(.4f, 180f), label = "")
-      Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.weight(1f).fillMaxWidth().scale(pop), Alignment.Center) {
-          LoadingIndicator(Modifier.size(280.dp), color = if (i == 0) col.error else col.primary)
-          Box(Modifier.align(Alignment.TopStart).offset(y = (60 * a).dp).rotate(120 * a).size(80.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(col.tertiary))
-          Box(Modifier.align(Alignment.BottomEnd).offset(y = (-60 * a).dp).rotate(-150 * a).size(100.dp).clip(MaterialShapes.Clover4Leaf.toShape()).background(col.secondary))
-        }
-        Text(pages[i].first, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
-        Text(pages[i].second, style = MaterialTheme.typography.titleLarge)
-      }
-    }
-    Row(Modifier.padding(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      repeat(pages.size) { val w by animateDpAsState(if (it == s.currentPage) 32.dp else 10.dp, spring(.4f), label = "")
-        Box(Modifier.size(w.coerceAtLeast(4.dp), 10.dp).clip(MaterialTheme.shapes.large).background(if (it == s.currentPage) col.primary else col.outlineVariant)) }
-      Spacer(Modifier.weight(1f))
-      Button({ if (s.currentPage < pages.lastIndex) scope.launch { s.animateScrollToPage(s.currentPage + 1) } else done() }, ButtonDefaults.shapes(), Modifier.height(72.dp)) {
-        Text(if (s.currentPage == 0) "I understand" else if (s.currentPage == pages.lastIndex) "Get started" else "Next") }
-    }
-  }
-}
-
-@Composable fun Panel(title: String, body: @Composable ColumnScope.() -> Unit) =
-  ElevatedCard(Modifier.fillMaxWidth().animateContentSize(spring(.6f)), shape = MaterialTheme.shapes.extraLarge) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); body() } }
 @Composable fun Chips(items: List<String>, sel: String, pick: (String) -> Unit) =
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     items.forEach { ToggleButton(it == sel, { _ -> pick(it) }) { Text(it) } } }
@@ -91,15 +58,15 @@ class MainActivity : ComponentActivity() {
   LaunchedEffect(tries) { root = io("id").startsWith("uid=0") }
   val names = listOf("Home", "Tune", "Health", "Crashes", "Dev")
   Scaffold(bottomBar = { ShortNavigationBar { names.forEachIndexed { i, n ->
-    ShortNavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("⌂", "≋", "♥", "⚠", "⌘")[i]) }, label = { Text(n) }) } } }) { pad ->
+    ShortNavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { NavIcon(i, tab == i) }, label = { Text(n) }) } } }) { pad ->
     Column(Modifier.padding(pad).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(names[tab], style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
       when (root) {
         null -> Loader()
         false -> Panel("Root denied") { Text("Open Magisk, go to Superuser, turn on Cheetah, then retry."); Button({ root = null; tries++ }, ButtonDefaults.shapes()) { Text("Retry") } }
-        else -> if (tab == 4) Dev { ask = it } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          when (tab) { 0 -> Home(p, replay) { ask = it }; 1 -> Tune { ask = it }; 2 -> Health(p); else -> Crashes { ask = it } }
-          Spacer(Modifier.height(16.dp)) }
+        else -> if (tab == 4) Dev { ask = it } else Slide(tab) { t -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          when (t) { 0 -> Home(p, replay) { ask = it }; 1 -> Tune { ask = it }; 2 -> Health(p); else -> Crashes { ask = it } }
+          Spacer(Modifier.height(16.dp)) } }
       }
     }
   }
@@ -130,6 +97,8 @@ fun preset(frac: Double) = freqs().joinToString("; ") { "echo ${it.opts[((it.opt
     var every by remember { mutableStateOf("${p.getInt("every", 3)} s") }
     Text("Health refresh")
     Chips(listOf("1 s", "3 s", "10 s"), every) { every = it; p.edit().putInt("every", it.dropLast(2).toInt()).apply() }
+    Text("Theme")
+    Chips(listOf("Dynamic", "AMOLED", "Lime", "Rose"), themeName) { themeName = it; p.edit().putString("theme", it).apply() }
     OutlinedButton({ replay() }, ButtonDefaults.shapes()) { Text("Replay onboarding") } }
 }
 
