@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
     Column(Modifier.padding(pad).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(names[tab], style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
       when (root) {
-        null -> LoadingIndicator(Modifier.size(96.dp))
+        null -> Loader()
         false -> Panel("Root denied") { Text("Open Magisk, go to Superuser, turn on Cheetah, then retry."); Button({ root = null; tries++ }, ButtonDefaults.shapes()) { Text("Retry") } }
         else -> if (tab == 4) Dev { ask = it } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           when (tab) { 0 -> Home(p, replay) { ask = it }; 1 -> Tune { ask = it }; 2 -> Health(p); else -> Crashes { ask = it } }
@@ -175,7 +175,7 @@ fun preset(frac: Double) = freqs().joinToString("; ") { "echo ${it.opts[((it.opt
   Box(Modifier.fillMaxWidth(), Alignment.Center) {
     CircularWavyProgressIndicator(progress = { level }, modifier = Modifier.size(160.dp))
     Text("${(level * 100).toInt()}%", style = MaterialTheme.typography.headlineLarge) }
-  if (d.isEmpty()) LoadingIndicator()
+  if (d.isEmpty()) Loader()
   d.forEach { Panel(it.first) { Mono(it.second) } }
 }
 
@@ -184,7 +184,7 @@ fun preset(frac: Double) = freqs().joinToString("; ") { "echo ${it.opts[((it.opt
   var open by remember { mutableStateOf("") }
   LaunchedEffect(Unit) { list = io("logcat -b crash -d -v raw").split("FATAL EXCEPTION").drop(1)
     .map { (Regex("Process: ([A-Za-z0-9._]+)").find(it)?.groupValues?.get(1) ?: "unknown") to it } }
-  val l = list ?: return LoadingIndicator()
+  val l = list ?: return Loader()
   if (l.isEmpty()) Panel("No Java crashes") { Text("The crash log is empty.") }
   l.groupBy { it.first }.forEach { (pkg, v) -> Panel("$pkg · ${v.size}") {
     val trace = v.last().second
@@ -214,3 +214,9 @@ fun preset(frac: Double) = freqs().joinToString("; ") { "echo ${it.opts[((it.opt
       else -> { val a = "'${arg.replace("'", "")}'"; load("if [ -d $a ]; then ls -l $a; else cat $a; fi") } } }) { Text("Go") } }
   LazyColumn(Modifier.fillMaxSize()) { items(out.filter { it.contains(q, true) }) { Mono(it) } }
 }
+
+// Centers in the whole window, regardless of where it is called from
+@Composable fun Loader() = androidx.compose.ui.window.Popup(popupPositionProvider = object : androidx.compose.ui.window.PopupPositionProvider {
+  override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+    IntOffset((windowSize.width - popupContentSize.width) / 2, (windowSize.height - popupContentSize.height) / 2)
+}) { LoadingIndicator(Modifier.size(96.dp)) }
