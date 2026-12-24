@@ -12,24 +12,24 @@ import kotlinx.coroutines.*
 data class Node(val group: String, val path: String, val value: String, val opts: List<String>)
 
 // One root call lists every node that exists, as group|path|value|options
-private const val SCAN = """
-e(){ [ -e "$2" ] || return; v=$(cat "$2" 2>/dev/null | tr '\n' ' '); o=$([ -n "$3" ] && cat "$3" 2>/dev/null | tr '\n' ' '); echo "$1|$2|$v|$o"; }
-for p in /sys/devices/system/cpu/cpufreq/policy*; do for f in scaling_min_freq scaling_max_freq; do e CPU $p/$f $p/scaling_available_frequencies; done; e CPU $p/scaling_governor $p/scaling_available_governors; for f in $p/sched_pixel/* $p/schedutil/* $p/conservative/*; do e Governor $f; done; done
-for c in 1 2 3 4 5 6 7; do e Cores /sys/devices/system/cpu/cpu$c/online; done
+private val SCAN = """
+e(){ [ -e "§2" ] || return; v=§(cat "§2" 2>/dev/null | tr '\n' ' '); o=§([ -n "§3" ] && cat "§3" 2>/dev/null | tr '\n' ' '); echo "§1|§2|§v|§o"; }
+for p in /sys/devices/system/cpu/cpufreq/policy*; do for f in scaling_min_freq scaling_max_freq; do e CPU §p/§f §p/scaling_available_frequencies; done; e CPU §p/scaling_governor §p/scaling_available_governors; for f in §p/sched_pixel/* §p/schedutil/* §p/conservative/*; do e Governor §f; done; done
+for c in 1 2 3 4 5 6 7; do e Cores /sys/devices/system/cpu/cpu§c/online; done
 g=/sys/devices/platform/28000000.mali
-for f in scaling_min_freq scaling_max_freq; do e GPU $g/$f $g/available_frequencies; done; e GPU $g/power_policy
-for d in /sys/class/devfreq/*; do for f in min_freq max_freq; do e Buses $d/$f $d/available_frequencies; done; e Buses $d/governor $d/available_governors; done
-for f in swappiness vfs_cache_pressure dirty_ratio dirty_background_ratio dirty_expire_centisecs dirty_writeback_centisecs page-cluster min_free_kbytes watermark_scale_factor compaction_proactiveness stat_interval overcommit_memory; do e Memory /proc/sys/vm/$f; done
-for f in comp_algorithm disksize; do e Memory /sys/block/zram0/$f; done
-for q in /sys/block/sd?/queue; do for f in scheduler read_ahead_kb nr_requests iostats rq_affinity nomerges add_random; do e Storage $q/$f; done; done
-for f in /proc/sys/kernel/sched_* ; do e Scheduler $f; done
-for f in /dev/cpuset/*/cpus /dev/cpuctl/*/cpu.uclamp.min /dev/cpuctl/*/cpu.uclamp.max; do e Cpusets $f; done
+for f in scaling_min_freq scaling_max_freq; do e GPU §g/§f §g/available_frequencies; done; e GPU §g/power_policy
+for d in /sys/class/devfreq/*; do for f in min_freq max_freq; do e Buses §d/§f §d/available_frequencies; done; e Buses §d/governor §d/available_governors; done
+for f in swappiness vfs_cache_pressure dirty_ratio dirty_background_ratio dirty_expire_centisecs dirty_writeback_centisecs page-cluster min_free_kbytes watermark_scale_factor compaction_proactiveness stat_interval overcommit_memory; do e Memory /proc/sys/vm/§f; done
+for f in comp_algorithm disksize; do e Memory /sys/block/zram0/§f; done
+for q in /sys/block/sd?/queue; do for f in scheduler read_ahead_kb nr_requests iostats rq_affinity nomerges add_random; do e Storage §q/§f; done; done
+for f in /proc/sys/kernel/sched_* ; do e Scheduler §f; done
+for f in /dev/cpuset/*/cpus /dev/cpuctl/*/cpu.uclamp.min /dev/cpuctl/*/cpu.uclamp.max; do e Cpusets §f; done
 e Network /proc/sys/net/ipv4/tcp_congestion_control /proc/sys/net/ipv4/tcp_available_congestion_control
-for f in tcp_ecn tcp_fastopen tcp_sack tcp_timestamps tcp_slow_start_after_idle tcp_mtu_probing; do e Network /proc/sys/net/ipv4/$f; done
-for f in charge_start_level charge_stop_level; do e Charging /sys/devices/platform/google,charger/$f; done
+for f in tcp_ecn tcp_fastopen tcp_sack tcp_timestamps tcp_slow_start_after_idle tcp_mtu_probing; do e Network /proc/sys/net/ipv4/§f; done
+for f in charge_start_level charge_stop_level; do e Charging /sys/devices/platform/google,charger/§f; done
 e Display /sys/class/backlight/panel0-backlight/hbm_mode
 e Display /sys/class/backlight/panel0-backlight/local_hbm_mode
-"""
+""".replace('§', '$')
 
 fun scan(): List<Node> = su(SCAN).lines().mapNotNull { l ->
   val p = l.split('|'); if (p.size < 4) return@mapNotNull null
